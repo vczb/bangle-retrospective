@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bangle.js Health Retrospective</title>
+<style>body{font-family:system-ui,sans-serif;background:#0a1a14;color:#f5f2e6;margin:0;padding:24px;max-width:760px;margin-inline:auto}
+a{color:#d7ff5a}button,input,select{font-size:16px;padding:10px 14px;border-radius:10px;border:1px solid #2a4a3a;background:#122c22;color:#f5f2e6}
+button{background:#d7ff5a;color:#0a1a14;font-weight:700;border:0;cursor:pointer}
+canvas{width:100%;height:auto;border-radius:16px;margin-top:16px}.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+small{color:#aabeb0}</style></head><body>
+<h1>⌚ Bangle.js Health Retrospective</h1>
+<p>Turn your Bangle.js health data into a shareable year-in-review card.
+Everything runs locally in your browser — no upload, no account.</p>
+<p><b>1.</b> Pick your data files: <code>health-YYYY-M.raw</code> files from the
+Health Tracking app (download them via the
+<a href="https://banglejs.com/apps/?id=health">App Loader</a>), or a daily CSV
+with <code>date,steps</code> columns.</p>
+<div class="row"><input type="file" id="files" multiple accept=".raw,.csv">
+<select id="year"></select><button id="demo">Try demo data</button></div>
+<p id="status"><small>No data loaded yet.</small></p>
+<canvas id="card" width="1080" height="1350"></canvas>
+<div class="row"><button id="dlPost">Download post (1080×1350)</button>
+<button id="dlStory">Download story (1080×1920)</button>
+<button id="share">Share…</button></div>
+<small>Steps are as recorded by the watch; wear time varies, so totals are a floor, not a ceiling.</small>
+<script src="core.js"></script><script src="card.js"></script>
+<script>
+let days = [];
+const $ = id => document.getElementById(id);
+function refresh() {
+  const years = [...new Set(days.map(d => d.date.slice(0,4)))].sort();
+  $("year").innerHTML = years.map(y => `<option>${y}</option>`).join("");
+  if (years.length) $("year").value = years[years.length-1];
+  draw();
+}
+function draw() {
+  if (!days.length) return;
+  const s = BangleRetro.computeStats(days, +$("year").value);
+  if (s) { BangleCard.drawCard($("card"), s); $("status").textContent =
+    `${s.daysTracked} days tracked · ${s.totalSteps.toLocaleString()} steps in ${s.year}`; }
+}
+$("year").onchange = draw;
+$("files").onchange = async e => {
+  const lists = [];
+  for (const f of e.target.files) {
+    if (f.name.endsWith(".raw"))
+      lists.push(BangleRetro.decodeRawHealth(f.name, new Uint8Array(await f.arrayBuffer())));
+    else lists.push(BangleRetro.parseDailyCsv(await f.text()));
+  }
+  days = BangleRetro.mergeDays(lists); refresh();
+};
+$("demo").onclick = () => { // synthetic year, no real data
+  days = []; let seed = 42; const rnd = () => (seed = seed*1103515245+12345 & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < 365; i++) { const d = new Date(2026,0,i+1);
+    days.push({date: d.toISOString().slice(0,10), steps: Math.round(1500 + rnd()*4500 + (i>300?1500:0))}); }
+  refresh();
+};
+function download(story) {
+  const s = BangleRetro.computeStats(days, +$("year").value); if (!s) return;
+  const c = document.createElement("canvas"); BangleCard.drawCard(c, s, {story});
+  c.toBlob(b => { const a = document.createElement("a");
+    a.href = URL.createObjectURL(b); a.download = `health-retrospective-${s.year}${story?"-story":""}.png`; a.click(); });
+}
+$("dlPost").onclick = () => download(false);
+$("dlStory").onclick = () => download(true);
+$("share").onclick = async () => {
+  const s = BangleRetro.computeStats(days, +$("year").value); if (!s) return;
+  const c = document.createElement("canvas"); BangleCard.drawCard(c, s);
+  c.toBlob(async b => { const f = new File([b], "health-retrospective.png", {type:"image/png"});
+    if (navigator.canShare && navigator.canShare({files:[f]})) await navigator.share({files:[f]});
+    else download(false); });
+};
+</script></body></html>

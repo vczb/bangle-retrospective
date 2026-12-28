@@ -1,0 +1,18 @@
+{
+  "id": "retrospective",
+  "name": "Health Retrospective",
+  "shortName": "Retrospective",
+  "version": "0.01",
+  "author": "Vinicius Zucatti",
+  "description": "Your year in steps: total, average, best day and monthly bars from Health Tracking data. Use the App Loader interface to download a shareable retrospective card image.",
+  "icon": "app.png",
+  "tags": "health,tool",
+  "supports": ["BANGLEJS2"],
+  "readme": "README.md",
+  "interface": "interface.html",
+  "dependencies": { "health": "app" },
+  "storage": [
+    { "name": "retrospective.app.js", "url": "app.js" },
+    { "name": "retrospective.img", "url": "app-icon.js", "evaluate": true }
+  ]
+}

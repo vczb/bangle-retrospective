@@ -1,0 +1,191 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script src="../../core/lib/interface.js"></script></head><body>
+<h2>Health Retrospective card</h2>
+<p>Reads your Health Tracking files from the watch and renders a shareable card. Local only.</p>
+<select id="year"></select>
+<button onclick="download(false)">Download post PNG</button>
+<button onclick="download(true)">Download story PNG</button>
+<p id="status">Loading…</p>
+<canvas id="card" style="width:100%;max-width:540px"></canvas>
+<script>// Bangle Retrospective core: decode health data + compute stats. No dependencies.
+// Works in browser (window.BangleRetro) and Node (module.exports) for tests.
+(function (root) {
+  "use strict";
+  var RECORDS_PER_DAY = 145; // 144 ten-minute records + 1 daily summary
+  var HEADER_LEN = 8;
+
+  // Decode one health-YYYY-M.raw file (HEALTH1 or HEALTH2) into daily totals.
+  // filename provides year/month. Returns [{date:"YYYY-MM-DD", steps}]
+  function decodeRawHealth(filename, bytes) {
+    var m = /health-(\d{4})-(\d{1,2})\.raw/.exec(filename || "");
+    if (!m) throw new Error("Filename must look like health-YYYY-M.raw: " + filename);
+    var year = +m[1], month = +m[2];
+    var header = String.fromCharCode.apply(null, bytes.slice(0, 7));
+    var recLen = header === "HEALTH2" ? 10 : 4;
+    var days = [];
+    for (var day = 1; day <= 31; day++) {
+      var steps = 0, seen = false;
+      for (var i = 0; i < 144; i++) {
+        var idx = HEADER_LEN + ((day - 1) * RECORDS_PER_DAY + i) * recLen;
+        if (idx + recLen > bytes.length) break;
+        var empty = true;
+        for (var j = 0; j < recLen; j++) if (bytes[idx + j] !== 0xff) { empty = false; break; }
+        if (empty) continue;
+        seen = true;
+        steps += (bytes[idx] << 8) | bytes[idx + 1];
+      }
+      if (seen) days.push({ date: iso(year, month, day), steps: steps });
+    }
+    return days;
+  }
+  function iso(y, mo, d) {
+    return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  }
+
+  // Parse a daily CSV with at least date,steps columns (e.g. Gadgetbridge-derived exports).
+  function parseDailyCsv(text) {
+    var lines = text.trim().split(/\r?\n/);
+    var head = lines[0].split(",").map(function (s) { return s.trim().toLowerCase(); });
+    var di = head.indexOf("date"), si = head.indexOf("steps");
+    if (di < 0 || si < 0) throw new Error("CSV needs date,steps columns");
+    var out = [];
+    for (var i = 1; i < lines.length; i++) {
+      var p = lines[i].split(",");
+      if (!p[di]) continue;
+      out.push({ date: p[di].trim(), steps: parseInt(p[si], 10) || 0 });
+    }
+    return out;
+  }
+
+  function mergeDays(lists) {
+    var map = {};
+    lists.forEach(function (l) { l.forEach(function (d) { map[d.date] = Math.max(map[d.date] || 0, d.steps); }); });
+    return Object.keys(map).sort().map(function (date) { return { date: date, steps: map[date] }; });
+  }
+
+  function computeStats(days, year) {
+    var y = days.filter(function (d) { return d.date.slice(0, 4) === String(year); });
+    if (!y.length) return null;
+    var total = y.reduce(function (a, d) { return a + d.steps; }, 0);
+    var best = y.reduce(function (a, d) { return d.steps > a.steps ? d : a; }, y[0]);
+    var months = [];
+    for (var mo = 1; mo <= 12; mo++) {
+      var md = y.filter(function (d) { return +d.date.slice(5, 7) === mo; });
+      months.push(md.length ? Math.round(md.reduce(function (a, d) { return a + d.steps; }, 0) / md.length) : 0);
+    }
+    var lastMonth = y[y.length - 1].date.slice(5, 7);
+    return {
+      year: year, daysTracked: days.length, daysInYear: y.length,
+      totalSteps: total, avgPerDay: Math.round(total / y.length),
+      bestDay: best, daysOver5k: y.filter(function (d) { return d.steps >= 5000; }).length,
+      daysOver10k: y.filter(function (d) { return d.steps >= 10000; }).length,
+      monthlyAvg: months,
+      lastMonthAvg: months[+lastMonth - 1],
+      lastMonthName: ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+lastMonth - 1]
+    };
+  }
+
+  var api = { decodeRawHealth: decodeRawHealth, parseDailyCsv: parseDailyCsv, mergeDays: mergeDays, computeStats: computeStats };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.BangleRetro = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+// Canvas renderer for the retrospective card (1080x1350 post, 1080x1920 story).
+(function (root) {
+  "use strict";
+  function fmt(n) { return n.toLocaleString("en-US"); }
+  function drawCard(canvas, s, opts) {
+    opts = opts || {};
+    var story = !!opts.story;
+    canvas.width = 1080; canvas.height = story ? 1920 : 1350;
+    var ctx = canvas.getContext("2d"), oy = story ? 240 : 0;
+    var lime = "#d7ff5a", cream = "#f5f2e6", muted = "#aabeb0", card = "#122c22";
+    ctx.fillStyle = "#0a1a14"; ctx.fillRect(0, 0, 1080, canvas.height);
+    ctx.fillStyle = "#123c2a";
+    [[930, 80 + oy, 260], [980, 180 + oy, 150]].forEach(function (c) {
+      ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, 7); ctx.fill();
+    });
+    function text(t, x, y, size, color, bold) {
+      ctx.fillStyle = color; ctx.font = (bold ? "bold " : "") + size + "px system-ui, sans-serif";
+      ctx.fillText(t, x, y + oy);
+    }
+    function rr(x, y, w, h, r, fill) {
+      ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y + oy, w, h, r); ctx.fill();
+    }
+    text("MY " + s.year, 70, 100, 34, lime, true);
+    text("Health", 70, 205, 104, cream, true);
+    text("Retrospective", 70, 315, 104, cream, true);
+    text(s.daysTracked + " days tracked with Bangle.js", 72, 368, 30, muted);
+    rr(70, 410, 940, 230, 28, lime);
+    text("STEPS IN " + s.year, 110, 472, 30, "#143223", true);
+    var big = s.totalSteps >= 1e6 ? (s.totalSteps / 1e6).toFixed(2) + "M" : fmt(s.totalSteps);
+    text(big, 105, 600, 118, "#0a1a14", true);
+    text(fmt(s.totalSteps) + " steps", 570, 565, 32, "#143223");
+    text("recorded this year", 570, 605, 32, "#143223");
+    var best = new Date(s.bestDay.date + "T12:00:00");
+    var stats = [
+      [fmt(s.avgPerDay), "avg steps / day"],
+      [fmt(s.bestDay.steps), "best day · " + best.toLocaleDateString("en-US", { month: "short", day: "numeric" })],
+      [s.daysOver5k + " days", "over 5,000 steps"],
+      [fmt(s.lastMonthAvg), "avg / day in " + s.lastMonthName]
+    ];
+    stats.forEach(function (st, i) {
+      var x = 70 + (i % 2) * 480, y = 680 + Math.floor(i / 2) * 190;
+      rr(x, y, 460, 165, 24, card);
+      text(st[0], x + 36, y + 82, 58, cream, true);
+      text(st[1], x + 38, y + 130, 28, muted);
+    });
+    text("MONTH BY MONTH", 70, 1112, 28, lime, true);
+    text("Monthly average steps", 70, 1149, 27, muted);
+    var max = Math.max.apply(null, s.monthlyAvg.concat([1]));
+    var months = "JFMAMJJASOND".split("");
+    s.monthlyAvg.forEach(function (v, i) {
+      var h = Math.max(4, v / max * 92), x = 78 + i * 76;
+      rr(x, 1285 - h, 58, h, 8, v === max ? lime : "#468c64");
+      text(months[i], x + 18, 1317, 22, muted, true);
+    });
+    if (story) {
+      ctx.fillStyle = lime; ctx.font = "bold 38px system-ui, sans-serif";
+      ctx.fillText("Open-source watch. My data, my rules.", 70, 1650);
+      ctx.fillStyle = cream; ctx.font = "34px system-ui, sans-serif";
+      ctx.fillText("Strong finish — let's keep it going.", 70, 1715);
+      ctx.fillStyle = muted; ctx.font = "28px system-ui, sans-serif";
+      ctx.fillText("#BangleJS  #QuantifiedSelf  #Retrospective" + s.year, 70, 1790);
+    }
+    return canvas;
+  }
+  var api = { drawCard: drawCard };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.BangleCard = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+var days=[];
+function draw(){var s=BangleRetro.computeStats(days,+$("year").value);if(s)BangleCard.drawCard($("card"),s);}
+function $(id){return document.getElementById(id);}
+function download(story){var s=BangleRetro.computeStats(days,+$("year").value);if(!s)return;
+ var c=document.createElement("canvas");BangleCard.drawCard(c,s,{story:story});
+ c.toBlob(function(b){var a=document.createElement("a");a.href=URL.createObjectURL(b);
+ a.download="health-retrospective-"+s.year+(story?"-story":"")+".png";a.click();});}
+function onInit(){
+ Util.showModal("Reading health data…");
+ Puck.eval('require("Storage").list(/^health-.*\\.raw$/)',function(files){
+  if(!files||!files.length){Util.hideModal();$("status").textContent="No health-*.raw files found. Install Health Tracking first.";return;}
+  var lists=[],done=0;
+  files.forEach(function(fn){
+    Util.readStorage(fn,function(data){
+      // data is a binary string
+      var bytes=new Uint8Array(data.length);
+      for(var i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i)&255;
+      try{lists.push(BangleRetro.decodeRawHealth(fn,bytes));}catch(e){}
+      if(++done===files.length){
+        days=BangleRetro.mergeDays(lists);Util.hideModal();
+        var years=[...new Set(days.map(function(d){return d.date.slice(0,4);}))].sort();
+        $("year").innerHTML=years.map(function(y){return "<option>"+y+"</option>";}).join("");
+        $("year").value=years[years.length-1];$("year").onchange=draw;
+        $("status").textContent=days.length+" days tracked.";draw();
+      }
+    });
+  });
+ });
+}
+</script></body></html>
