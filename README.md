@@ -5,7 +5,7 @@ Turn your [Bangle.js](https://banglejs.com) health data into a shareable
 5,000 steps, and monthly bars. Everything runs locally; your health data
 never leaves your device/browser.
 
-![Example card](docs/example-card.png)
+![Example card](docs/example-card.svg)
 
 ## Two ways to use it
 
