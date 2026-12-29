@@ -1,31 +1,18 @@
 <!DOCTYPE html>
-<html lang="en"><head>
-<!-- Google Tag Manager -->
-<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-5RBKZFL');</script>
-<!-- End Google Tag Manager -->
-<meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bangle.js Health Retrospective</title>
-<meta name="description" content="Connect your Bangle.js over Bluetooth and generate a shareable year-in-steps retrospective card. Your health data stays local.">
+<meta name="description" content="Connect your Bangle.js over Bluetooth and generate a shareable year-in-steps retrospective card. Local only.">
 <style>body{font-family:system-ui,sans-serif;background:#0a1a14;color:#f5f2e6;margin:0;padding:24px;max-width:760px;margin-inline:auto}
 a{color:#d7ff5a}button,input,select{font-size:16px;padding:12px 16px;border-radius:10px;border:1px solid #2a4a3a;background:#122c22;color:#f5f2e6}
 button{background:#d7ff5a;color:#0a1a14;font-weight:700;border:0;cursor:pointer}
 button.secondary{background:#122c22;color:#f5f2e6;border:1px solid #2a4a3a}
 canvas{width:100%;height:auto;border-radius:16px;margin-top:16px}.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;align-items:center}
 small{color:#aabeb0}code{background:#122c22;padding:2px 6px;border-radius:6px}</style></head><body>
-<!-- Google Tag Manager (noscript) -->
-<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5RBKZFL"
-height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-<!-- End Google Tag Manager (noscript) -->
-
 <h1>⌚ Bangle.js Health Retrospective</h1>
 <p>Your year in steps, as a shareable card. Connect your watch over
 Bluetooth — the daily totals are computed <b>on the watch</b> and only those
-numbers cross to this page. Your health data stays local: no upload, no account.</p>
+numbers cross to this page. Everything is local: no upload, no account.</p>
 <div class="row"><button id="connect">Connect Bangle.js via Bluetooth</button>
 <select id="year"></select></div>
 <p id="status"><small>Requires Chrome/Edge (Web Bluetooth) and the Health Tracking app on the watch.
@@ -147,7 +134,7 @@ No Bluetooth? Import files instead:</small></p>
     text("MY " + s.year, 70, 100, 34, lime, true);
     text("Health", 70, 205, 104, cream, true);
     text("Retrospective", 70, 315, 104, cream, true);
-    text(s.daysTracked + " days tracked with Bangle.js", 72, 368, 30, muted);
+    text(s.daysInYear + " days tracked in " + s.year + " with Bangle.js", 72, 368, 30, muted);
     rr(70, 410, 940, 230, 28, lime);
     text("STEPS IN " + s.year, 110, 472, 30, "#143223", true);
     var big = s.totalSteps >= 1e6 ? (s.totalSteps / 1e6).toFixed(2) + "M" : fmt(s.totalSteps);
@@ -156,7 +143,7 @@ No Bluetooth? Import files instead:</small></p>
     text("recorded this year", 570, 605, 32, "#143223");
     var best = new Date(s.bestDay.date + "T12:00:00");
     var stats = [
-      [fmt(s.avgPerDay), "avg steps / day"],
+      [fmt(s.avgPerDay), "avg steps / day · " + s.daysInYear + " days tracked"],
       [fmt(s.bestDay.steps), "best day · " + best.toLocaleDateString("en-US", { month: "short", day: "numeric" })],
       [s.daysOver5k + " days", "over 5,000 steps"],
       [fmt(s.lastMonthAvg), "avg / day in " + s.lastMonthName]

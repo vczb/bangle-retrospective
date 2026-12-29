@@ -115,7 +115,7 @@
     text("MY " + s.year, 70, 100, 34, lime, true);
     text("Health", 70, 205, 104, cream, true);
     text("Retrospective", 70, 315, 104, cream, true);
-    text(s.daysTracked + " days tracked with Bangle.js", 72, 368, 30, muted);
+    text(s.daysInYear + " days tracked in " + s.year + " with Bangle.js", 72, 368, 30, muted);
     rr(70, 410, 940, 230, 28, lime);
     text("STEPS IN " + s.year, 110, 472, 30, "#143223", true);
     var big = s.totalSteps >= 1e6 ? (s.totalSteps / 1e6).toFixed(2) + "M" : fmt(s.totalSteps);
@@ -124,7 +124,7 @@
     text("recorded this year", 570, 605, 32, "#143223");
     var best = new Date(s.bestDay.date + "T12:00:00");
     var stats = [
-      [fmt(s.avgPerDay), "avg steps / day"],
+      [fmt(s.avgPerDay), "avg steps / day · " + s.daysInYear + " days tracked"],
       [fmt(s.bestDay.steps), "best day · " + best.toLocaleDateString("en-US", { month: "short", day: "numeric" })],
       [s.daysOver5k + " days", "over 5,000 steps"],
       [fmt(s.lastMonthAvg), "avg / day in " + s.lastMonthName]
